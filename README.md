@@ -568,6 +568,7 @@ type DownloadFileOptions = {
   background?: boolean;     // Continue the download in the background after the app terminates (iOS only)
   discretionary?: boolean;  // Allow the OS to control the timing and speed of the download to improve perceived performance  (iOS only)
   cacheable?: boolean;      // Whether the download can be stored in the shared NSURLCache (iOS only, defaults to true)
+  cachePolicy?: 'cacheFirst' | 'networkFirst' | 'cacheOnly'; // Android only, defaults to cacheFirst
   progressInterval?: number;
   progressDivider?: number;
   begin?: (res: DownloadBeginCallbackResult) => void; // Note: it is required when progress prop provided
@@ -583,10 +584,21 @@ type DownloadResult = {
   jobId: number;          // The download job ID, required if one wishes to cancel the download. See `stopDownload`.
   statusCode: number;     // The HTTP status code
   bytesWritten: number;   // The number of bytes written to the file
+  fromCache?: boolean;    // Whether the result came from a committed local file
 };
 ```
 
-Download file from `options.fromUrl` to `options.toFile`. Will overwrite any previously existing file.
+Download file from `options.fromUrl` to `options.toFile`.
+
+On Android, downloads use an atomic commit and a recoverable sidecar record:
+
+- A complete local file is returned without making a network request.
+- Concurrent requests for the same URL, headers and destination share one transfer.
+- Data is written to a temporary file first. An interrupted process never exposes a partial destination file.
+- `networkFirst` refreshes the file but falls back to the last complete copy if the refresh fails.
+- `cacheOnly` never uses the network and fails when no complete copy exists.
+- If the sidecar record cannot be written, the downloaded file is still valid; it is simply fetched again next time.
+- Interrupted temp files and unreadable legacy records are treated as cache misses and cleaned up.
 
 If `options.begin` is provided, it will be invoked once upon download starting when headers have been received and passed a single argument with the following properties:
 
@@ -625,7 +637,7 @@ If `progressDivider` = 0, you will receive all `progressCallback` calls, default
 
 ### `stopDownload(jobId: number): void`
 
-Abort the current download job with this ID. The partial file will remain on the filesystem.
+Abort the current download job with this ID. Android keeps the destination file untouched and removes the partial temp file on the next attempt.
 
 ### (iOS only) `resumeDownload(jobId: number): void`
 

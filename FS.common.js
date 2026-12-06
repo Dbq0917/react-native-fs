@@ -71,6 +71,7 @@ type DownloadFileOptions = {
   background?: boolean;     // Continue the download in the background after the app terminates (iOS only)
   discretionary?: boolean;  // Allow the OS to control the timing and speed of the download to improve perceived performance  (iOS only)
   cacheable?: boolean;      // Whether the download can be stored in the shared NSURLCache (iOS only)
+  cachePolicy?: 'cacheFirst' | 'networkFirst' | 'cacheOnly'; // Android only
   progressInterval?: number;
   progressDivider?: number;
   begin?: (res: DownloadBeginCallbackResult) => void;
@@ -98,6 +99,7 @@ type DownloadResult = {
   jobId: number;          // The download job ID, required if one wishes to cancel the download. See `stopDownload`.
   statusCode: number;     // The HTTP status code
   bytesWritten: number;   // The number of bytes written to the file
+  fromCache?: boolean;    // Whether the result was served from a committed local file
 };
 
 type UploadFileOptions = {
@@ -503,6 +505,7 @@ var RNFS = {
     if (options.readTimeout && typeof options.readTimeout !== 'number') throw new Error('downloadFile: Invalid value for property `readTimeout`');
     if (options.connectionTimeout && typeof options.connectionTimeout !== 'number') throw new Error('downloadFile: Invalid value for property `connectionTimeout`');
     if (options.backgroundTimeout && typeof options.backgroundTimeout !== 'number') throw new Error('downloadFile: Invalid value for property `backgroundTimeout`');
+    if (options.cachePolicy && ['cacheFirst', 'networkFirst', 'cacheOnly'].indexOf(options.cachePolicy) === -1) throw new Error('downloadFile: Invalid value for property `cachePolicy`');
 
     var jobId = getJobId();
     var subscriptions = [];
@@ -536,6 +539,8 @@ var RNFS = {
       readTimeout: options.readTimeout || 15000,
       connectionTimeout: options.connectionTimeout || 5000,
       backgroundTimeout: options.backgroundTimeout || 3600000, // 1 hour
+      forceRefresh: options.cachePolicy === 'networkFirst',
+      cacheOnly: options.cachePolicy === 'cacheOnly',
       hasBeginCallback: options.begin instanceof Function,
       hasProgressCallback: options.progress instanceof Function,
       hasResumableCallback: options.resumable instanceof Function,

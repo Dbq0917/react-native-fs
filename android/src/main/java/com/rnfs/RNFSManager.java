@@ -709,6 +709,8 @@ public class RNFSManager extends ReactContextBaseJavaModule {
       int connectionTimeout = options.getInt("connectionTimeout");
       boolean hasBeginCallback = options.getBoolean("hasBeginCallback");
       boolean hasProgressCallback = options.getBoolean("hasProgressCallback");
+      boolean forceRefresh = options.hasKey("forceRefresh") && options.getBoolean("forceRefresh");
+      boolean cacheOnly = options.hasKey("cacheOnly") && options.getBoolean("cacheOnly");
 
       DownloadParams params = new DownloadParams();
 
@@ -719,6 +721,8 @@ public class RNFSManager extends ReactContextBaseJavaModule {
       params.progressDivider = progressDivider;
       params.readTimeout = readTimeout;
       params.connectionTimeout = connectionTimeout;
+      params.forceRefresh = forceRefresh;
+      params.cacheOnly = cacheOnly;
 
       params.onTaskCompleted = new DownloadParams.OnTaskCompleted() {
         public void onTaskCompleted(DownloadResult res) {
@@ -728,10 +732,14 @@ public class RNFSManager extends ReactContextBaseJavaModule {
             infoMap.putInt("jobId", jobId);
             infoMap.putInt("statusCode", res.statusCode);
             infoMap.putDouble("bytesWritten", (double)res.bytesWritten);
+            infoMap.putBoolean("fromCache", res.fromCache);
 
             promise.resolve(infoMap);
           } else {
             reject(promise, options.getString("toFile"), res.exception);
+          }
+          synchronized (downloaders) {
+            downloaders.remove(jobId);
           }
         }
       };
@@ -775,7 +783,9 @@ public class RNFSManager extends ReactContextBaseJavaModule {
 
       downloader.execute(params);
 
-      this.downloaders.put(jobId, downloader);
+      synchronized (this.downloaders) {
+        this.downloaders.put(jobId, downloader);
+      }
     } catch (Exception ex) {
       ex.printStackTrace();
       reject(promise, options.getString("toFile"), ex);
@@ -784,7 +794,10 @@ public class RNFSManager extends ReactContextBaseJavaModule {
 
   @ReactMethod
   public void stopDownload(int jobId) {
-    Downloader downloader = this.downloaders.get(jobId);
+    Downloader downloader;
+    synchronized (this.downloaders) {
+      downloader = this.downloaders.get(jobId);
+    }
 
     if (downloader != null) {
       downloader.stop();

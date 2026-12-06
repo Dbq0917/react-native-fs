@@ -118,8 +118,18 @@
   NSFileManager *fm = [NSFileManager defaultManager];
   NSError *error = nil;
   if([_statusCode integerValue] >= 200 && [_statusCode integerValue] < 300) {
-    [fm removeItemAtURL:destURL error:nil];       // Remove file at destination path, if it exists
-    [fm moveItemAtURL:location toURL:destURL error:&error];
+    if ([fm fileExistsAtPath:_params.toFile]) {
+      // Replace in one step so an interrupted or failed update cannot remove
+      // the previously committed file before the new one is ready.
+      [fm replaceItemAtURL:destURL
+              withItemAtURL:location
+             backupItemName:nil
+                    options:0
+           resultingItemURL:nil
+                      error:&error];
+    } else {
+      [fm moveItemAtURL:location toURL:destURL error:&error];
+    }
     // There are no guarantees about how often URLSession:downloadTask:didWriteData: will fire,
     // so we read an authoritative number of bytes written here.
     _bytesWritten = @([fm attributesOfItemAtPath:_params.toFile error:nil].fileSize);

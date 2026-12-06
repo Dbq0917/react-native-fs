@@ -26,6 +26,8 @@ public class DownloadParams {
   public float progressDivider;
   public int readTimeout;
   public int connectionTimeout;
+  public boolean forceRefresh;
+  public boolean cacheOnly;
   public OnTaskCompleted onTaskCompleted;
   public OnDownloadBegin onDownloadBegin;
   public OnDownloadProgress onDownloadProgress;
